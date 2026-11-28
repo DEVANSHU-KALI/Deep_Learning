@@ -18,4 +18,4 @@ The folder structure might be a bit clumsy here but here is the exact path to fo
     - we are going to predict if a customer will be with us or exit using artificial neural network.
 7) dropout regularization: [file](../deep_learning_course/concepts_of_dl/dropout_reg.ipynb)
     - one of the regularization technique used to prevent overfitting
-8) 
+8) handling imbalance data: [folder](handling_imb_data)
