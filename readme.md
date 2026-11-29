@@ -14,8 +14,11 @@ The folder structure might be a bit clumsy here but here is the exact path to fo
     - this file covers the code of neural network build to predict hand written digits.
 5) activations functions: [folder](/concepts_of_dl/activation_functions).
     - part of network which needs to be understand and remembered.
-6) second problem solving: [customer_churn_prediction](customer_churn_pred)
+6) second problem solving: [customer_churn_prediction](customer_churn_pred).
     - we are going to predict if a customer will be with us or exit using artificial neural network.
 7) dropout regularization: [file](../deep_learning_course/concepts_of_dl/dropout_reg.ipynb)
     - one of the regularization technique used to prevent overfitting
 8) handling imbalance data: [folder](handling_imb_data)
+9) concept of computer vision: [Cnn (Convolutionl Neural Network)](Cnn)
+10) data agumentation: [file](concepts_of_dl/data_agumentation.ipynb)
+11) 
