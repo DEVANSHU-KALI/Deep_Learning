@@ -50,4 +50,4 @@ A process in which passing an image to a program classifies **every single pixel
 | **MS COCO** | Object Detection, Instance Segmentation & Pose | ~330K images, **80 object classes** | You need to detect/segment common objects in crowded real-world scenes (e.g., YOLO). |
 | **Google Open Images** | Large-Scale Detection, Segmentation & Visual Relationships | ~9M images, **600 box classes** / **350 mask classes** | Your target class isn't covered by COCO's 80 classes or you need huge class diversity. |
 
----
+--- 
