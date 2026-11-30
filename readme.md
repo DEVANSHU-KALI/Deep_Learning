@@ -19,6 +19,7 @@ The folder structure might be a bit clumsy here but here is the exact path to fo
 7) dropout regularization: [file](../deep_learning_course/concepts_of_dl/dropout_reg.ipynb)
     - one of the regularization technique used to prevent overfitting
 8) handling imbalance data: [folder](handling_imb_data)
-9) concept of computer vision: [Cnn (Convolutionl Neural Network)](Cnn)
+9) concept of computer vision: [folder](/computer_vision/cnn.ipynb)
 10) data agumentation: [file](concepts_of_dl/data_agumentation.ipynb)
-11) 
+11) transfer learning: [file](/concepts_of_dl/transfer_leraning/code.ipynb)
+12) 
