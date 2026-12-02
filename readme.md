@@ -22,4 +22,6 @@ The folder structure might be a bit clumsy here but here is the exact path to fo
 9) concept of computer vision: [folder](/computer_vision/cnn.ipynb)
 10) data agumentation: [file](concepts_of_dl/data_agumentation.ipynb)
 11) transfer learning: [file](/concepts_of_dl/transfer_leraning/code.ipynb)
-12) 
+12) understanding image classification, object detection and image segmentation [file](computer_vision/IC_OD_IS/explanation.md)
+13) understanding object detection using yolo: [file](computer_vision/IC_OD_IS/yolo.ipynb)
+14) understanding RNNs: 
