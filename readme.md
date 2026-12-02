@@ -5,8 +5,7 @@ The folder structure might be a bit clumsy here but here is the exact path to fo
     - go through all the files in there to understand that basic math of **DL**
     - try to just understand whats happening there as its not needed to remmeber everything.
     - first complete all the other files except [gradient_descent](../deep_learning_course/mathematics_of_DL/gradient_descent), then come to this at the end, as gradient desenct needs some basic info about loss and derivatives.
-2) core concepts: [file](core_concepts.md "checkout this file")
-    - for some more information, checkout [lesson_1](Lesson_1) and [lesson_2](Lesson_2)
+2) core concepts: [file](basics_of_dl "checkout this file")
     - these files gives you a basic understanding and some codes about basics of deep learing.
 3) Neural network: [folder](nn_scratch). 
     - a scratch code which gives a base understanding about what runs under a network. here we dont use any libraries to build a network and also compare it with network built using libraries
