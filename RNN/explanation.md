@@ -18,5 +18,19 @@ Standard feedforward neural networks (ANNs) and CNNs fail on sequential problems
 3. **No Parameter Sharing Across Time Steps:**
    * If you tried to feed a 100-word sentence into a giant ANN by assigning separate input neurons to position 1, position 2, ..., position 100, the network would have to re-learn what the word *"good"* means at every single position instead of sharing the same learned weights across every time step.
 
-
-
+```text
+Tokens:  "not" (ID 0)          "very" (ID 1)         "good" (ID 2)
+              │                     │                     │
+              ▼                     ▼                     ▼
+Layer 1: [Embedding]           [Embedding]           [Embedding]
+         x₁ = [0.8, -0.5]      x₂ = [0.2, 0.4]       x₃ = [-0.7, 0.9]
+              │                     │                     │
+              ▼                     ▼                     ▼
+Layer 2: h₀=[0,0]─►[RNN Cell]──h₁──►[RNN Cell]──h₂──►[RNN Cell]──► h₃ = [-0.62, 0.41]
+                                                                        │
+                                                                        ▼
+Layer 3:                                                          [Dense + Sigmoid]
+                                                                        │
+                                                                        ▼
+                                                                  ŷ = 0.14 (Negative)
+```
