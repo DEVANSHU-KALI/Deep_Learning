@@ -18,6 +18,18 @@ Standard feedforward neural networks (ANNs) and CNNs fail on sequential problems
 3. **No Parameter Sharing Across Time Steps:**
    * If you tried to feed a 100-word sentence into a giant ANN by assigning separate input neurons to position 1, position 2, ..., position 100, the network would have to re-learn what the word *"good"* means at every single position instead of sharing the same learned weights across every time step.
 
+## working process:
+
+Let’s trace a **real, concrete RNN forward and backward pass** using a tiny sentiment classification model on the 3-word sentence: **`["not", "very", "good"]` $\rightarrow$ Negative (`0`)**.
+
+To keep the numbers crystal clear without drowning in 300-dimensional matrices, assume:
+
+* **Vocabulary size:** 5 words (`{"not": 0, "very": 1, "good": 2, "bad": 3, "movie": 4}`)
+* **Embedding dimension ($d_{\text{emb}}$):** `2` numbers per word
+* **Hidden state size ($d_{\text{hid}}$):** `2` hidden neurons inside the RNN cell
+
+### Part 1: Forward Pass (Layer by Layer)
+
 ```text
 Tokens:  "not" (ID 0)          "very" (ID 1)         "good" (ID 2)
               │                     │                     │
@@ -33,4 +45,106 @@ Layer 3:                                                          [Dense + Sigmo
                                                                         │
                                                                         ▼
                                                                   ŷ = 0.14 (Negative)
+
 ```
+
+#### Layer 1: Tokenization & Embedding Layer (`Embedding(5, 2)`)
+
+Computers cannot multiply words, so the sentence first becomes integer IDs `[0, 1, 2]`, and the Embedding Layer looks up each word's row from a `5 × 2` lookup table:
+
+* $t=1$ (`"not"`): $x_1 = [0.8,\ -0.5]$
+* $t=2$ (`"very"`): $x_2 = [0.2,\ 0.4]$
+* $t=3$ (`"good"`): $x_3 = [-0.7,\ 0.9]$
+
+#### Layer 2: The Recurrent Layer (`SimpleRNN(units=2)`)
+
+This single layer holds **two shared weight matrices** and a bias vector that stay identical across all 3 time steps:
+
+* **$W_{xh}$ (`2 × 2`):** Transforms the new incoming word embedding $x_t$.
+* **$W_{hh}$ (`2 × 2`):** Transforms the previous memory $h_{t-1}$.
+* **$b_h$ (`1 × 2`):** Bias vector.
+
+At each time step, the RNN cell executes the exact same formula:
+
+
+$$h_t = \tanh(x_t W_{xh} + h_{t-1} W_{hh} + b_h)$$
+
+1. **Time Step $t=1$ (`"not"`):**
+* Starts with empty memory $h_0 = [0.0,\ 0.0]$.
+* Combines $x_1$ (`"not"`) with $h_0$ and applies $\tanh$ (squashing values between `-1` and `+1`).
+* **Output $h_1 = [0.55,\ -0.30]$** *(encodes: "negation detected")*.
+
+
+2. **Time Step $t=2$ (`"very"`):**
+* Reuses the **exact same $W_{xh}$ and $W_{hh}$**.
+* Mixes $x_2$ (`"very"`) with $h_1 = [0.55,\ -0.30]$.
+* **Output $h_2 = [0.68,\ -0.42]$** *(encodes: "strong negation detected")*.
+
+
+3. **Time Step $t=3$ (`"good"`):**
+* Mixes $x_3$ (`"good"`) with $h_2 = [0.68,\ -0.42]$.
+* Even though `"good"` normally pushes values positive, adding the strong negation state $h_2$ keeps the hidden state flipped.
+* **Output $h_3 = [-0.62,\ 0.41]$** *(encodes: "negated positive = negative sentiment")*.
+
+
+
+*(Notice: Because this is a **Many-to-One** classifier, we discard $h_1$ and $h_2$ after they finish passing their memory forward, and send only the final summary vector $h_3$ to the output layer).*
+
+#### Layer 3: Output Classification Layer (`Dense(1, activation='sigmoid')`)
+
+* Takes the final hidden state $h_3 = [-0.62,\ 0.41]$, multiplies by output weights $W_{hy}$ (`2 × 1`) + bias $b_y$, and applies **Sigmoid**:
+
+$$\hat{y} = \sigma(h_3 W_{hy} + b_y) = 0.14$$
+
+
+* Since $0.14 < 0.5$, the network predicts **Class `0` (Negative)**.
+
+---
+
+### Part 2: Backpropagation Through Time (BPTT)
+
+Now suppose earlier in training, the model predicted $\hat{y} = 0.72$ (wrongly guessing Positive) when the true label was $y = 0$. How does it update its weights?
+
+In a standard ANN, gradients flow backward through **layers**. In an RNN, when you unroll the loop across $t=1, 2, 3$, it acts like a **3-layer deep network across time**—so gradients must flow backward from $t=3 \rightarrow t=2 \rightarrow t=1$. This is called **Backpropagation Through Time (BPTT)**.
+
+#### Step 1: Compute Loss at the Output
+
+Using Binary Cross-Entropy loss:
+
+
+$$L = -\big[y \log(\hat{y}) + (1 - y)\log(1 - \hat{y})\big]$$
+
+#### Step 2: Gradients Flow Backward Across Time Steps
+
+1. **Output Layer Gradient ($\frac{\partial L}{\partial W_{hy}}$):**
+* Computes how much $W_{hy}$ caused the error at $t=3$ and updates $W_{hy}$.
+
+
+2. **At Time Step $t=3$ (`"good"`):**
+* The error travels into $h_3$, calculating how much $W_{xh}$ (from `"good"`) and $W_{hh}$ (from $h_2$) contributed to the wrong prediction.
+
+
+3. **Traveling Backward to $t=2$ (`"very"`) and $t=1$ (`"not"`):**
+* By the **Chain Rule**, to blame `"not"` at $t=1$ for an error at $t=3$, the gradient has to pass backward through every intermediate hidden state:
+
+$$\frac{\partial L}{\partial h_1} = \frac{\partial L}{\partial h_3} \cdot \frac{\partial h_3}{\partial h_2} \cdot \frac{\partial h_2}{\partial h_1}$$
+
+
+* Each hop multiplies the gradient by $W_{hh}^T$ and the derivative of $\tanh$ ($1 - \tanh^2(\cdot)$).
+
+
+4. **Summing Weight Updates (Because Weights Are Shared):**
+* Since $W_{xh}$ and $W_{hh}$ were used **three times** (at $t=1$, $t=2$, and $t=3$), the total gradient is the **sum of gradients from all three time steps**:
+
+$$\Delta W_{hh} = \frac{\partial L}{\partial W_{hh}^{(t=3)}} + \frac{\partial L}{\partial W_{hh}^{(t=2)}} + \frac{\partial L}{\partial W_{hh}^{(t=1)}}$$
+
+
+* Even the **Embedding Layer** receives gradients at the very end—nudging the vector numbers for `"not"`, `"very"`, and `"good"` so similar sentiment words cluster closer together in embedding space.
+
+
+### Why This Exact Chain Causes Vanishing Gradients
+
+Look at the chain rule equation in Step 3:
+
+* Because the derivative of $\tanh$ is always between **`0` and `1**` (and usually around `0.2–0.5`), if a sentence is **50 words long** instead of 3 words, that chain multiplies `0.3 × 0.3 × ...` **50 times** ($0.3^{50} \approx 7 \times 10^{-27}$).
+* By the time the gradient reaches word #1 (`"not"`), it has shrunk to **zero**—so word #1's weights never get updated, which is why vanilla `SimpleRNN` forgets the start of long sentences and why **LSTM / GRU** gates were invented next.

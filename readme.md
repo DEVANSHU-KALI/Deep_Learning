@@ -23,4 +23,5 @@ The folder structure might be a bit clumsy here but here is the exact path to fo
 11) transfer learning: [file](/concepts_of_dl/transfer_leraning/code.ipynb)
 12) understanding image classification, object detection and image segmentation [file](computer_vision/IC_OD_IS/explanation.md)
 13) understanding object detection using yolo: [file](computer_vision/IC_OD_IS/yolo.ipynb)
-14) understanding RNNs: 
+14) understanding RNNs: [folder](RNN)
+15) 
