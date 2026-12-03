@@ -187,3 +187,10 @@ There are mainly 3 types or rnns:
 | **Many-to-One** | Many ($T$) | 1 (at end) | `Sigmoid` (binary), `Softmax` (multi-class), `Linear` (regression) | Sentiment analysis, 5-star rating, stock price prediction |
 | **Many-to-Many (Synced)** | Many ($T$) | Many ($T$) | `Softmax` (at every step) | Named Entity Recognition (NER), POS tagging |
 | **Many-to-Many (Encoder–Decoder)** | Many ($T$) | Many ($T'$) | `Softmax` (per generated token) | Language translation, text summarization, Q&A |
+
+
+## Vanishing and Exploding gradients
+These are two different problems in RNNs encountered during the training, lets explore them and also their solutions.
+
+### vanishing gradients:
+
