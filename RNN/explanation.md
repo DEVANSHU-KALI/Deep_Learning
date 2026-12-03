@@ -18,6 +18,7 @@ Standard feedforward neural networks (ANNs) and CNNs fail on sequential problems
 3. **No Parameter Sharing Across Time Steps:**
    * If you tried to feed a 100-word sentence into a giant ANN by assigning separate input neurons to position 1, position 2, ..., position 100, the network would have to re-learn what the word *"good"* means at every single position instead of sharing the same learned weights across every time step.
 
+
 ## working process:
 
 Let’s trace a **real, concrete RNN forward and backward pass** using a tiny sentiment classification model on the 3-word sentence: **`["not", "very", "good"]` $\rightarrow$ Negative (`0`)**.
@@ -87,7 +88,6 @@ $$h_t = \tanh(x_t W_{xh} + h_{t-1} W_{hh} + b_h)$$
 * **Output $h_3 = [-0.62,\ 0.41]$** *(encodes: "negated positive = negative sentiment")*.
 
 
-
 *(Notice: Because this is a **Many-to-One** classifier, we discard $h_1$ and $h_2$ after they finish passing their memory forward, and send only the final summary vector $h_3$ to the output layer).*
 
 #### Layer 3: Output Classification Layer (`Dense(1, activation='sigmoid')`)
@@ -98,8 +98,6 @@ $$\hat{y} = \sigma(h_3 W_{hy} + b_y) = 0.14$$
 
 
 * Since $0.14 < 0.5$, the network predicts **Class `0` (Negative)**.
-
----
 
 ### Part 2: Backpropagation Through Time (BPTT)
 
@@ -148,3 +146,6 @@ Look at the chain rule equation in Step 3:
 
 * Because the derivative of $\tanh$ is always between **`0` and `1**` (and usually around `0.2–0.5`), if a sentence is **50 words long** instead of 3 words, that chain multiplies `0.3 × 0.3 × ...` **50 times** ($0.3^{50} \approx 7 \times 10^{-27}$).
 * By the time the gradient reaches word #1 (`"not"`), it has shrunk to **zero**—so word #1's weights never get updated, which is why vanilla `SimpleRNN` forgets the start of long sentences and why **LSTM / GRU** gates were invented next.
+
+
+## 
