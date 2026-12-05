@@ -193,4 +193,11 @@ There are mainly 3 types or rnns:
 These are two different problems in RNNs encountered during the training, lets explore them and also their solutions.
 
 ### vanishing gradients:
+The **Vanishing Gradient Problem** in RNNs happens when the network tries to learn from long sequences (like a 50-word paragraph) and **forgets words from the beginning of the sentence** during training.
+
+* **Why it happens (Repeated Multiplication):** When unrolled across $T$ time steps, an RNN acts like a $T$-layer deep network reusing the **same recurrent weight matrix ($W_{hh}$)** and activation function (`tanh` or `sigmoid`) at every step. During Backpropagation Through Time (BPTT), gradients must travel backward from the last word to the first word, getting multiplied by $W_{hh}$ and the derivative of `tanh` (which is always $\le 1$) at every single step.
+* **The Math Effect:** Multiplying small numbers (< 1) repeatedly causes the gradient to shrink exponentially (e.g., $0.4^{50} \approx 10^{-20} \approx 0$).
+* **The Result:** By the time the error signal reaches the early time steps ($t = 1, 2, 3$), the gradient is practically **zero**—so the early weights never update, trapping the RNN in **short-term memory** (it only learns patterns from the last few words).
+
+*(Note: The opposite case—when weights are $> 1$ and repeated multiplication blows the gradient up to `NaN`—is the **Exploding Gradient Problem**, which is easily fixed with **Gradient Clipping**, whereas vanishing gradients required inventing **LSTMs** and **GRUs**).*
 
