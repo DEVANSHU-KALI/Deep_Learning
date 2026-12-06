@@ -245,7 +245,7 @@ t=1 ("I")   t=2 ("grew")  t=3 ("up")  t=4 ("in")  t=5 ("France") ... t=20 ("flue
 
 You do **not** change the `Embedding` layer or the final `Dense` layer. **You replace the `SimpleRNN` cell at Layer 2 with an `LSTM` (Long Short-Term Memory) cell**, which introduces a **Cell State ($C_t$)**—an uninterrupted mathematical "highway" running straight across all time steps.
 
-##### Step-by-Step Procedural Fix Inside the Network
+#### Step-by-Step Procedural Fix Inside the Network
 
 1. **Step 1 — Separate Long-Term Memory ($C_t$) from Short-Term Working Memory ($h_t$):**
 * In `SimpleRNN`, there was only **one** vector ($h_t$), so every new word overwrote it via matrix multiplication + `tanh`.
@@ -294,6 +294,7 @@ In real-world deep sequence networks, three additional procedural practices ensu
 
 Want to swap `SimpleRNN(32)` for `LSTM(32)` in your `rnn_basics.ipynb` on `MAX_LEN = 500` next so you can see the difference in long-sequence accuracy firsthand?
 
+---
 
 ### Exploding gradients
 The **Exploding Gradient Problem** in RNNs is the exact opposite of vanishing gradients: instead of shrinking to zero, the error gradients **grow exponentially huge** as they travel backward across long sequences, destabilizing training.
@@ -304,15 +305,3 @@ The **Exploding Gradient Problem** in RNNs is the exact opposite of vanishing gr
 * **How It Is Fixed (Much Easier Than Vanishing Gradients):**
 * **Gradient Clipping (`clipnorm=1.0` or `clipvalue=0.5` in Keras/PyTorch):** Sets a strict ceiling on the maximum allowed gradient size—if the gradient exceeds the threshold, it is scaled down proportionally before updating weights, keeping training completely stable.
 * **Proper Weight Initialization & Lower Learning Rate:** Initializing recurrent weights cleanly (e.g., orthogonal initialization) prevents them from starting too large.
-
-
-aa
-
-<details>
-<summary><b>Sub-concept: Partial Derivatives in Backprop</b></summary>
-
-Detailed explanation, equations, or code goes here...
-
-</details>
-
-bb
