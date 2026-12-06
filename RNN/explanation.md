@@ -207,7 +207,7 @@ To see **exactly where** the vanishing gradient occurs in a network and **where*
 
 > **Sentence ($T=20$ words):** *"I grew up in **France**, went to school there, loved the food, and now I speak fluent **___**."* (Target word: **`French`**)
 
-<hr width="40%" align="left">
+<hr width="50%">
 
 #### Stage 1: Pinpointing Where the Vanishing Gradient Occurs in a Vanilla RNN
 
@@ -238,6 +238,8 @@ t=1 ("I")   t=2 ("grew")  t=3 ("up")  t=4 ("in")  t=5 ("France") ... t=20 ("flue
 
 * Across 15 backward hops ($20 \rightarrow 5$), the gradient gets multiplied by `~0.3` fifteen times ($0.3^{15} \approx 1.4 \times 10^{-8}$).
 * **Result:** By the time the gradient reaches $t=5$ (`"France"`), the signal is `0.000000014`—practically **zero**. Neither $W_{hh}$ nor the Embedding vector for `"France"` gets updated.
+
+<hr width="50%">
 
 #### Stage 2: Procedural Solution — Replacing `SimpleRNN` with an `LSTM` (Adding a Memory Highway)
 
@@ -277,7 +279,7 @@ $$0.98^{15} \approx 0.74 \quad \text{(instead of } 0.3^{15} \approx 0.000000014 
 
 * **74% of the error gradient arrives intact at $t=5$ (`"France"`)**, cleanly updating both the LSTM gates and the `"France"` word embedding!
 
-<hr width="40%" align="left">
+<hr width="50%">
 
 #### Stage 3: Secondary Supporting Fixes Used Alongside LSTM/GRU
 
@@ -302,3 +304,15 @@ The **Exploding Gradient Problem** in RNNs is the exact opposite of vanishing gr
 * **How It Is Fixed (Much Easier Than Vanishing Gradients):**
 * **Gradient Clipping (`clipnorm=1.0` or `clipvalue=0.5` in Keras/PyTorch):** Sets a strict ceiling on the maximum allowed gradient size—if the gradient exceeds the threshold, it is scaled down proportionally before updating weights, keeping training completely stable.
 * **Proper Weight Initialization & Lower Learning Rate:** Initializing recurrent weights cleanly (e.g., orthogonal initialization) prevents them from starting too large.
+
+
+aa
+
+<details>
+<summary><b>Sub-concept: Partial Derivatives in Backprop</b></summary>
+
+Detailed explanation, equations, or code goes here...
+
+</details>
+
+bb
