@@ -3,7 +3,10 @@
 A **Recurrent Neural Network (RNN)** is a deep learning architecture built for **sequential data** (like text, speech, and time-series) that processes inputs one step at a time while maintaining an internal **"memory" (hidden state)**. Unlike standard networks that treat every input independently, an RNN loops the output from the previous step back into the current step—allowing past context to directly influence the current prediction.
 
 ## A very simple explanation of rnns:
-In rnns, the only thing to understand here is, the looping mechanism, there are states, which store vector, containing what the network learned form that word, and now for each word, the previous state, is also used combinationally, to make sense and understand the meaning better. the summary of what happened in the past is combined with the current state, which why these rnns were working way better in conditions like this.
+In rnns, the only thing to understand here is, the looping mechanism, there are states, which store vector, containing what the network learned from that word, and now for each word, the previous state, is also used combinationally, to make sense and understand the meaning better. the summary of what happened in the past is combined with the current state, which why these rnns were working way better in conditions like this.
+
+see this image:![rnn image](/images/rnn_1.png)
+- the previous state's data (vector) and the current state vector is used to predict the next step (might be word, classification, review or anything).
 
 by this the bottle neck was, as each word is passed at only one time, the time consumption while training was very high. to solve this bottleneck, transformers arrived into the scene, we'll discuss about this later in the learning.
 
