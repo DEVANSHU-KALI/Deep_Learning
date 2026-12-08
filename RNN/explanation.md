@@ -296,8 +296,27 @@ In real-world deep sequence networks, three additional procedural practices ensu
 | **In Code (Keras Swap)** | Replace `SimpleRNN(32)` with `LSTM(32)` or `GRU(32)` | Zero changes needed to your `Embedding` input or `Dense` output layers—it is a 1-line drop-in replacement. |
 
 Want to swap `SimpleRNN(32)` for `LSTM(32)` in your `rnn_basics.ipynb` on `MAX_LEN = 500` next so you can see the difference in long-sequence accuracy firsthand?
+ 
+#### a very simple explanation for lstm from my learning 
+- you can see that how a simple rnn works in the above explanation in the starting. now to keep the memory for long time, we simply add another state which only holds some specific and important words which the rnn learns from training and then pass that words or word or anything stored with that variable to every loop or prediction so that even if it forgets the very paste context, it will have this words which can be used in predicting next item.
+- a simple image to show that
+![LSTM image (lstm.png)](/images/lstm.png)
+- the variable `c` holds the data which the rnn feels as important.
+- I dont recommend to go deep to understand the math, because its just very clumsy to understand, and there are very few videos which might help understand this concept.
+   - if you want to learn thing like the training process, i dont think there is a video explaining that process, but you can get the backpropogation in rnn on youtube by `statquest'. a very good guy explaining the concept very simply.
 
----
+- see this second image.
+![LSTM image 2 (lstm_2.png)](/images/lstm_2.png)
+- here, the **Forget Gate** decides what old info to erase from long-term memory (`×`), the **Input Gate** decides what new important info from the current word to add (`+`), and the **Output Gate** decides what to pass forward as the updated short-term state:
+  - `c<t-1>` & `c<t>`: the **long-term memory** (Cell State) entering from the previous step (`c<t-1>`) and leaving updated (`c<t>`), holding key context vectors across many steps.
+  - `h<t-1>`: the **previous short-term hidden state** coming from the last time step.
+  - `x<t>`: the **current input** at time step `t` (e.g., the current word's embedding vector entering from the bottom).
+  - `h<t>`: the **updated short-term hidden state** leaving on the right after passing through the Output Gate.
+  - `y<t>`: the **prediction output** at step `t` (branched directly from `h<t>`). It is optional at intermediate steps—used at every step in Many-to-Many tasks, or only at the final step in Many-to-One tasks.
+
+- also checkout the solutions for vanishing gradients problem. lstm and gru codes in the this [folder](/RNN/vanishing_gradient/) 
+   - in this folder, you can see how accuracy increase from simple rnn->lstm->gru. for larger contexts.
+   - simple RNNs cant hold larger contexts, which the LSTMs handle better and then upon LSTM, GRUs handle that more better.
 
 ### Exploding gradients
 The **Exploding Gradient Problem** in RNNs is the exact opposite of vanishing gradients: instead of shrinking to zero, the error gradients **grow exponentially huge** as they travel backward across long sequences, destabilizing training.
