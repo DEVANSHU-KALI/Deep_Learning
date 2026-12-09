@@ -32,3 +32,5 @@ Both approaches start with **random numbers** in the embedding table and adjust 
 * You train on **billions of raw, unlabeled sentences** (Wikipedia, books, news) by turning the text itself into a fill-in-the-blank game—no human labels needed.
 * For example, in **Word2Vec** (`CBOW` or `Skip-Gram`), the model takes surrounding words (`"I ate a sweet ___"`) and tries to predict the missing middle word (`"apple"`).
 * Because `"apple"` and `"mango"` appear in the exact same surrounding contexts, backpropagation pushes their vectors close together, creating **reusable pre-trained word embeddings** you can plug into any future NLP project.
+
+> word embedding in DL is nothing different from the embedding we do in RAG systems, there we pass a whole chunk of data to a specific embedding model to make the vector of float numbers and here we only pass one word at a time, as embedding here happens in a layer only. not as separate model. 
