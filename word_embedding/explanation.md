@@ -33,4 +33,23 @@ Both approaches start with **random numbers** in the embedding table and adjust 
 * For example, in **Word2Vec** (`CBOW` or `Skip-Gram`), the model takes surrounding words (`"I ate a sweet ___"`) and tries to predict the missing middle word (`"apple"`).
 * Because `"apple"` and `"mango"` appear in the exact same surrounding contexts, backpropagation pushes their vectors close together, creating **reusable pre-trained word embeddings** you can plug into any future NLP project.
 
-> word embedding in DL is nothing different from the embedding we do in RAG systems, there we pass a whole chunk of data to a specific embedding model to make the vector of float numbers and here we only pass one word at a time, as embedding here happens in a layer only. not as separate model. 
+**Word embedding is a side effect** of the problem we are solving using a network. 
+
+> word embedding in DL is nothing different from the embedding we do in RAG systems, there we pass a whole chunk of data to a specific embedding model to make the vector of float numbers and here we only pass one word at a time, as embedding here happens in a layer only. not as separate model. Mostly we work with self supervised, where the network learns the pattern, so lets explore word2vec first and go with other options.
+
+## Word2Vec
+
+### 1. How to Generalize Word2Vec (Ready for Your Notes)
+
+If you want a clean, natural way to explain Word2Vec from the top down in your notes or an interview, structure it like this:
+
+**Word2Vec** is a self-supervised NLP technique that converts individual words into dense numerical vectors (embeddings) so that words appearing in similar contexts end up close together in vector space. Instead of requiring manual labels, it learns word meanings automatically from raw text by turning sentences into a "fill-in-the-blank" prediction game using a shallow neural network.
+
+Inside Word2Vec, there are two training architectures depending on the direction of that fill-in-the-blank game:
+
+* **Continuous Bag of Words (CBOW):** Takes the surrounding context words and predicts the missing center word (faster to train and works well for frequent words).
+* **Skip-Gram:** Takes a single center word and predicts its surrounding context words (slower, but better at capturing rare words and smaller datasets).
+
+Once training finishes, we discard the prediction layer and keep the learned hidden weights—giving us a reusable lookup table of word vectors.
+
+
