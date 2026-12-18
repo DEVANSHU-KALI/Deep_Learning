@@ -24,4 +24,7 @@ The folder structure might be a bit clumsy here but here is the exact path to fo
 12) understanding image classification, object detection and image segmentation [file](computer_vision/IC_OD_IS/explanation.md)
 13) understanding object detection using yolo: [file](computer_vision/IC_OD_IS/yolo.ipynb)
 14) understanding RNNs: [folder](RNN)
-15) 
+15) understanding word embeddings as its going to be a part of most rnns: [folder](word_embedding)
+16) working around tensorflow input pipeline, as its is the main block of networks working with text data: [folder](tf_input_pipeline/)
+17) BERT: [folder](BERT)
+18) 
