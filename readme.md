@@ -27,4 +27,5 @@ The folder structure might be a bit clumsy here but here is the exact path to fo
 15) understanding word embeddings as its going to be a part of most rnns: [folder](word_embedding)
 16) working around tensorflow input pipeline, as its is the main block of networks working with text data: [folder](tf_input_pipeline/)
 17) BERT: [folder](BERT)
-18) 
+18) understanding quantization: [file](quantization). explanation lies here and the code lies in the [predicting numbers](predicting_numbers) folder, the same code with which we did classify the hand written digits, has a section in its very below, related to the quantization. and the files naming as **tflite** files and saved model folder are related to that execution process.
+19) transformers: [folder](transformers) 
