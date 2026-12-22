@@ -2,7 +2,7 @@
 
 A DL architecture, such powerful that, it can understand input way better and predict next token. There are two block in the architecture, **Encoder** and **Decoder**. 
 
-All the latest AI models we see right now on the internet are called **L**arge **L**anguage **M**odels (LLMs) built on *Transformer architecture* but using only **Decoder part**, not the **encoder** part.
+Specify "generative chat and coding LLMs" (GPT, Claude, Gemini, Qwen, Llama). Other widely used AI models—such as BERT / ModernBERT (search, embeddings, rerankers, classification), T5 / Whisper (encoder–decoder), and YOLOv8 / diffusion models (vision)—still aren't decoder-only.
 
 **Encoder (Bert, all-mini models (used in rag systems to create embedding for chunks))**:
 This part of the architecture is used to get embeddings, **contextual embedding** to be specific. They cant predict token after tokens, they are just for understanding data in better way.
