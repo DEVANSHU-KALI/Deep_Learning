@@ -23,15 +23,37 @@ lets now understand subconcepts of transformer architecture (decoder block only)
 
 *The current updated architecture*: 
 
-<!-- ![current transformer architecture](/images/updated_architecture.png) -->
+<img src="../images/updated_architecture.png" alt="Modern Decoder-Only Transformer Architecture (2026)" width="400">
 
-<img src="/images/updated_architecture.png" alt="Modern Decoder-Only Transformer Architecture (2026)" width="400">
+## 1. Input (Raw Data → Model-Ready Text)
 
-<img src="/images/updated_architecture.png" alt="Modern Decoder-Only Transformer Architecture (2026)" width="40%">
+Before any math or neural network layer runs, raw text has to be collected, cleaned, and formatted. The **Input** looks slightly different depending on whether the model is in **Pre-training** or **Inference (Chat)**.
 
-<p align="center">
-  <img src="/images/updated_architecture.png" alt="Modern Decoder-Only Transformer Architecture (2026)" width="400">
-</p>
+### A. During Pre-training (How the Model Learns Language)
+Frontier models are trained on trillions of tokens of raw text—mostly extracted from massive web crawls (like **Common Crawl** / **FineWeb**), books, code repositories, and Wikipedia.
+
+1. **Extraction & Cleaning:** Raw HTML tags, ads, navigation menus, and boilerplate are stripped out. Low-quality, toxic, or duplicate pages are filtered and deduplicated.
+2. **Line & Document Separators:**
+   * Inside a document, line breaks are kept as standard newline characters (`\n`).
+   * Between two completely different webpages or articles, a special **End-of-Text token** (e.g., `<|endoftext|>`) is inserted. Without it, the model would think the end of a cooking blog flows directly into a Python tutorial.
+3. **Sequence Packing (Fixed-Length Blocks):**
+   * Transformers train on fixed-length token blocks (e.g., `2,048` or `8,192` tokens).
+   * Instead of wasting GPU compute padding short articles with empty space, pipelines concatenate documents end-to-end (separated by `<|endoftext|>`) and slice the continuous stream into exact fixed-length chunks.
+4. **Input ($X$) vs. Target ($Y$) Shift:**
+   * To teach next-token prediction, every training sequence is simply shifted by **1 token**:
+     * **Input ($X$):** `["The", "cat", "sat", "on"]`
+     * **Target ($Y$):** `["cat", "sat", "on", "the"]`
+   * At every position, the model tries to predict the next token in $Y$.
+
+### B. During Inference (When You Chat with an LLM)
+When you type a prompt into a chat app or local `llama.cpp` server, your raw text is **not** sent as-is. The backend wraps it in a **Chat Template** using special role markers so the model knows who is speaking:
+
+```text
+<|im_start|>system
+You are a helpful assistant.<|im_end|>
+<|im_start|>user
+Explain transformers.<|im_end|>
+<|im_start|>assistant
 
 ## Attention Mechanism (The Core of Transformers) 
 
