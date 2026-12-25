@@ -69,18 +69,19 @@ Neural networks cannot read strings or characters—they only do matrix math on 
 * **Character-level splitting** keeps the vocabulary tiny, but makes sequences way too long for attention to process efficiently.
 * **Byte-Pair Encoding (BPE)** is the middle ground used by modern LLMs: common words stay whole (`"cat"`), while rare or complex words break into meaningful **subwords** (`"Unbelievable"` → `["Un", "believ", "able"]`).
 
-#### How BPE Works
-1. Starts from raw UTF-8 bytes/characters so **any** text (code, emojis, other languages, typos) can be represented with zero unknown tokens.
-2. Repeatedly merges the most frequent adjacent pairs found during tokenizer training into subword units until it reaches a fixed vocabulary size (typically **128k–152k tokens** in modern models).
-3. Maps each subword piece—and each **special control token** like `<|im_start|>`, `<|im_end|>`, or `<|endoftext|>`—to a unique integer **Token ID**.
+#### How BPE Works (Where Token IDs Come From)
+1. **UTF-8 Bytes (Base IDs `0–255`):** Raw text is first converted into UTF-8 bytes (8-bit integers from `0` to `255`), so **any** text (code, emojis, typos, any language) is covered with zero unknown tokens.
+2. **Pair Merging (New IDs `256+`):** During tokenizer training, the most frequent adjacent pairs are repeatedly merged into new subword units—creating new Token IDs (`256`, `257`, ...) up to `vocab_size` (~128k–152k).
+3. **Special Control Tokens:** The final few IDs at the top of the vocabulary are reserved for control tokens like `<|im_start|>`, `<|im_end|>`, and `<|endoftext|>`.
 
 ### Part B: The Embedding Layer (Learnable Lookup Table)
 
 Integer Token IDs (like `198`, `4052`, `921`) are just arbitrary ID numbers—token `4052` is not "bigger" than token `198`. The **Embedding Layer** turns each discrete ID into a rich continuous vector.
 
-* **What it is:** A giant learnable matrix of shape **`[vocab_size, d_model]`** (for example, `152,064 × 3,584` in a 7B model).
-* **How it works:** Each Token ID acts as a **row index**. The layer simply fetches that row from the matrix—no multiplication needed, just a direct table lookup.
-* **What the numbers mean:** During pre-training, backpropagation adjusts these vectors so tokens with similar meanings or grammatical roles end up close together in vector space.
+* **What it is:** A learnable matrix of shape **`[vocab_size, d_model]`**, where each row is one token in the vocabulary and each column is one learned dimension.
+* **How it works:** Each Token ID acts as a **row index**—the layer simply fetches that row directly (no multiplication needed).
+* **Where the floats come from:** Initialized **randomly** before pre-training, then updated by **backpropagation** like any other neural network weight so tokens with similar meanings or roles end up close together in vector space.
+* **Real-world size & VRAM cost:** Each token row holds **`d_model` floats** (`3,584` in Qwen2.5-7B; `4,096` in Llama 3 8B; `8,192+` in 70B models). Because of its sheer size ($152{,}064 \times 3{,}584 \approx 545\text{M}$ parameters in Qwen2.5-7B), this single table is one of the largest parameter matrices in an LLM—which is why tiny models trained on 4 GB VRAM use a much smaller `vocab_size` and `d_model`.
 
 #### Inside the Embedding Matrix (Where the Float Values Come From)
 * **Shape:** `[vocab_size, d_model]` — every row is one token in the vocabulary, and every column is one learned feature/dimension.
@@ -91,16 +92,6 @@ Integer Token IDs (like `198`, `4052`, `921`) are just arbitrary ID numbers—to
 
 * **2017 Original Transformer:** Added fixed sinusoidal positional vectors directly to the token embeddings right at this layer (`Token Embedding + Positional Encoding`).
 * **Modern 2026 LLMs:** **Skip positional encoding here.** Pure token embeddings move straight up into Transformer Block #1. Word order is injected later inside the Attention layer using **RoPE (Rotary Positional Embeddings)**, which rotates $Q$ and $K$ vectors to encode relative distances between tokens much better at long contexts.
-
-#### Positional Information: RoPE (Rotary Positional Embeddings)
-
-Because self-attention processes all tokens in parallel, it has no built-in sense of word order—`"dog bit man"` and `"man bit dog"` look identical without positional info.
-
-* **2017 Way (Absolute Positional Encoding):** Added a fixed sine/cosine vector to each token embedding at the very bottom of the model. Struggled when prompts got longer than what the model saw in training.
-* **2026 Way (RoPE — Inside Attention):** Instead of adding numbers to the embeddings at the bottom, **RoPE rotates the Query ($Q$) and Key ($K$) vectors** inside every attention layer by an angle proportional to the token's position ($m \cdot \theta$).
-  * Position 1 gets rotated by $1\theta$, Position 2 by $2\theta$, Position 10 by $10\theta$.
-  * **Why rotation is clever:** When Attention takes the dot product $Q \cdot K^T$, the math automatically depends only on the **angle difference $(m - n)\theta$**—meaning the model directly measures the **relative distance** between two words (e.g., *"3 words apart"*), which scales far better to long context windows (`32K–1M+` tokens).
-  * *(Note: RoPE is applied only to $Q$ and $K$, **not** to $V$.)*
 
 ### Full End-to-End Example (Inference Stage — Prefill)
 
@@ -135,22 +126,20 @@ Token ID   8251 (" cat")          →  [ 0.85, -0.73,  0.15,  0.92]
 ```text
 Tensor of shape: [1, 13, 4]   →  [batch_size, seq_len, d_model]
 ```
-> !NOTe: Training vs. Inference Difference at This Block:
-> Training vs. Inference Difference at This Block:
+> NOTE: Training vs Inference Difference at This Block:
 > - Inference (Prefill): Processes the whole prompt at once ([1, 13, d_model]). On the very next step (Decode Loop), only the 1 newly generated token enters this block ([1, 1] → [1, 1, d_model]), and the embedding matrix stays frozen.
 > - Training: Processes a full batch of fixed-length packed sequences in parallel (e.g., [32, 4096] → [32, 4096, d_model]), and the embedding matrix weights are actively updated by backpropagation.
 
-> Next Step in the Architecture: This [batch_size, seq_len, d_model] tensor now enters Transformer Block #1, starting with Pre-Norm: RMSNorm (and branching a copy along the Residual Skip Connection).
-
 ### Key Tensor Dimensions & Real-World Production Values
 
-| Term | What It Means | Toy Example | Real-World Production Values |
+| Term | What It Means | Example | Real-World Production Values |
 | :--- | :--- | :--- | :--- |
 | **`vocab_size`** | Total unique tokens in the tokenizer (rows in embedding matrix) | `152,000` | **128,256** (Llama 3) · **~151,665** (Qwen2.5-7B) |
 | **`d_model`** (`hidden_size`) | Number of floats per token vector (columns in embedding matrix) | `4` | **3,584** (Qwen2.5-7B) · **4,096** (Llama 3 8B) · **8,192+** (70B+) |
 | **`seq_len`** | Number of tokens in the current sequence | `13` | **Training:** `4,096–32,768` packed · **Inference:** prompt length (up to `128K–1M` context) |
 | **`batch_size`** | Number of sequences processed in parallel | `1` | **Local chat:** `1` · **Cloud serving:** `16–256+` · **Pre-training:** `512–2,048+` |
 
+> Next Step in the Architecture: This [batch_size, seq_len, d_model] tensor now enters Transformer Block #1, starting with Pre-Norm: RMSNorm (and branching a copy along the Residual Skip Connection).
 
 
 
@@ -170,23 +159,12 @@ Tensor of shape: [1, 13, 4]   →  [batch_size, seq_len, d_model]
 
 
 
+#### Positional Information: RoPE (Rotary Positional Embeddings)
 
-## Attention Mechanism (The Core of Transformers) 
+Because self-attention processes all tokens in parallel, it has no built-in sense of word order—`"dog bit man"` and `"man bit dog"` look identical without positional info.
 
-Both the Encoder and Decoder rely on the same core formula from *Attention Is All You Need* (2017):
-
-$$\text{Attention}(Q, K, V) = \text{softmax}\left(\frac{QK^T}{\sqrt{d_k}}\right)V$$
-
-Every token is multiplied by three learned weight matrices to produce three vectors:
-* **Query ($Q$):** What the current token is looking for.
-* **Key ($K$):** What kind of information each token contains (its index/label).
-* **Value ($V$):** The actual meaning passed forward when a Query matches a Key.
-
-### Attention Variants (Same Formula, Different Names)
-* **Self-Attention vs. Cross-Attention:** Self-attention lets tokens look at *other tokens in the same sequence*. Cross-attention (used in Encoder–Decoder models like translation) lets the Decoder look at the Encoder's output.
-* **Multi-Head Attention (MHA):** Runs multiple attention "heads" in parallel so different heads track grammar, pronouns, meaning, etc.
-* **Causal Self-Attention / Masked Multi-Head Attention:** Same thing. Blocks tokens from looking *forward* at future tokens (sets future scores to $-\infty$ before softmax).
-  * **Encoder (e.g., BERT):** **Unmasked** bidirectional self-attention (sees left + right).
-  * **Decoder (e.g., Qwen, GPT, Claude):** **Masked** causal self-attention (sees only itself + past tokens to the left).
-
-
+* **2017 Way (Absolute Positional Encoding):** Added a fixed sine/cosine vector to each token embedding at the very bottom of the model. Struggled when prompts got longer than what the model saw in training.
+* **2026 Way (RoPE — Inside Attention):** Instead of adding numbers to the embeddings at the bottom, **RoPE rotates the Query ($Q$) and Key ($K$) vectors** inside every attention layer by an angle proportional to the token's position ($m \cdot \theta$).
+  * Position 1 gets rotated by $1\theta$, Position 2 by $2\theta$, Position 10 by $10\theta$.
+  * **Why rotation is clever:** When Attention takes the dot product $Q \cdot K^T$, the math automatically depends only on the **angle difference $(m - n)\theta$**—meaning the model directly measures the **relative distance** between two words (e.g., *"3 words apart"*), which scales far better to long context windows (`32K–1M+` tokens).
+  * *(Note: RoPE is applied only to $Q$ and $K$, **not** to $V$.)*
