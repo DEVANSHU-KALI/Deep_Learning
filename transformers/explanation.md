@@ -1,4 +1,4 @@
-# Transformer
+# Transformers
 
 A DL architecture, such powerful that, it can understand input way better and predict next token. There are two block in the architecture, **Encoder** and **Decoder**. 
 
@@ -134,14 +134,210 @@ Tensor of shape: [1, 13, 4]   →  [batch_size, seq_len, d_model]
 
 | Term | What It Means | Example | Real-World Production Values |
 | :--- | :--- | :--- | :--- |
-| **`vocab_size`** | Total unique tokens in the tokenizer (rows in embedding matrix) | `152,000` | **128,256** (Llama 3) · **~151,665** (Qwen2.5-7B) |
+| **`vocab_size`** | Total unique tokens in the tokenizer (rows in embedding matrix). The learned matrix the model has internally. when we pass in some tokens, we only get embeddings for those tokens which we passed. so this matrix which the model has call be called as a lookup table | `152,000` | **128,256** (Llama 3) · **~151,665** (Qwen2.5-7B) |
 | **`d_model`** (`hidden_size`) | Number of floats per token vector (columns in embedding matrix) | `4` | **3,584** (Qwen2.5-7B) · **4,096** (Llama 3 8B) · **8,192+** (70B+) |
 | **`seq_len`** | Number of tokens in the current sequence | `13` | **Training:** `4,096–32,768` packed · **Inference:** prompt length (up to `128K–1M` context) |
 | **`batch_size`** | Number of sequences processed in parallel | `1` | **Local chat:** `1` · **Cloud serving:** `16–256+` · **Pre-training:** `512–2,048+` |
 
 > Next Step in the Architecture: This [batch_size, seq_len, d_model] tensor now enters Transformer Block #1, starting with Pre-Norm: RMSNorm (and branching a copy along the Residual Skip Connection).
 
+> checkout explanations.ipynb notebook for some coding understanding of this embedding layer concept. 
 
+---
+
+## 3. Inside the Transformer Block — Pre-Norm (`RMSNorm`) & Residual Connections
+
+Once the `[batch_size, seq_len, d_model]` tensor leaves the Embedding Layer, it enters the **Transformer Block** (repeated $N$ times—e.g., 28 layers in Qwen2.5-7B, 32 in Llama 3 8B, 80+ in 70B models).
+
+Right at the entrance of the block, the tensor splits into **two paths**:
+1. **The Main Path:** Passes through **`Pre-Norm: RMSNorm`** and then into the sublayer (Attention or FFN).
+2. **The Skip Path (Dashed Arrow):** Carries an untouched copy of the original tensor `x` around the sublayer and adds it back at the **`+`** circle.
+
+$$\text{output} = x + \text{Sublayer}(\text{RMSNorm}(x))$$
+
+### Part A: Why Normalization Is Needed
+
+As a token vector passes through dozens of matrix multiplications (32 to 80+ layers), the numbers inside the vector can easily drift—either **exploding** to massive values (causing `NaN` / overflow) or **vanishing** toward zero (killing learning).
+
+**Normalization** rescales every token's vector back to a clean, predictable scale at every layer so both forward passes and backpropagation stay stable.
+
+### Part B: `RMSNorm` (2026) vs. `LayerNorm` (2017)
+
+* **2017 Original (`LayerNorm`):** For each token vector $x$ (of length `d_model`), it calculated **two** statistics: the **mean** ($\mu$) and the **variance** ($\sigma^2$), subtracted the mean (re-centering), and divided by the standard deviation (re-scaling).
+* **Modern 2026 (`RMSNorm` — Root Mean Square Normalization):** Researchers found that **re-centering (subtracting the mean) wasn't actually necessary**—only re-scaling mattered. `RMSNorm` drops the mean calculation completely, making it simpler and **~10–40% faster** on GPUs with the same model quality.
+
+#### The `RMSNorm` Formula
+For a single token vector $x = [x_1, x_2, \dots, x_d]$ of length $d = d_{\text{model}}$:
+
+$$\text{RMS}(x) = \sqrt{\frac{1}{d} \sum_{i=1}^{d} x_i^2 + \epsilon}$$
+
+$$\text{RMSNorm}(x) = \frac{x}{\text{RMS}(x)} \odot \gamma$$
+
+* **$\epsilon$ (epsilon, e.g., `1e-6`):** A tiny constant added inside the square root purely to prevent division by zero if a vector is all zeros.
+* **$\gamma$ (gamma — Learnable Scale Vector):** A learnable parameter vector of shape `[d_model]` (initialized to all `1.0`s). After normalizing, multiplying element-wise ($\odot$) by $\gamma$ lets the model stretch or shrink specific dimensions if they are more important.
+* **Crucial Detail:** Normalization happens **independently for each token** across its `d_model` columns. Token 1's normalization does **not** touch Token 2.
+
+### Part C: Pre-Norm (2026) vs. Post-Norm (2017)
+
+| Style | Formula | Behavior |
+| :--- | :--- | :--- |
+| **Post-Norm (2017)** | $\text{Norm}(x + \text{Sublayer}(x))$ | Applied norm *after* the `+` addition. Gradients had to pass through normalization at every layer, making deep models unstable without careful learning-rate warmup. |
+| **Pre-Norm (2026 Default)** | $x + \text{Sublayer}(\text{RMSNorm}(x))$ | Applies `RMSNorm` *before* Attention and FFN, leaving the residual path completely clean. Allows 80–120+ layer LLMs to train smoothly. |
+
+> [!note] Why Is There a `Final RMSNorm` at the Very Top of the Diagram?
+> Because Pre-Norm leaves the main residual stream un-normalized after the final `+` addition of Layer $N$, modern LLMs add one **Final RMSNorm** right before the `Linear Layer (LM Head)` so the logits don't blow up.
+
+### Part D: Residual Connections (The Dashed Arrow + `+` Node)
+
+The dashed arrow looping around Attention (and again around the FFN) into the **`+`** node is a **Residual Connection** (also called a **Skip Connection**).
+
+$$\text{out} = x + \Delta x$$
+
+where $x$ is the original input tensor and $\Delta x = \text{Sublayer}(\text{RMSNorm}(x))$ is the new information computed by Attention or the FFN.
+
+#### Why This Simple Addition Is Essential
+1. **The "Gradient Highway" (Backpropagation):** During training, gradients flow straight backward through the `+` addition without shrinking to zero—preventing the **vanishing gradient problem** in deep stacks.
+2. **Preserves Token Identity:** Instead of forcing each layer to rebuild a token's meaning from scratch, the residual stream carries the token forward and each layer simply **adds small refinements** ($\Delta x$) on top of it.
+3. **Shape Requirement:** Because it is element-wise addition, the input `x` and the sublayer output **must have the exact same shape**: `[batch_size, seq_len, d_model]`.
+
+### Full End-to-End Example (Single Token Vector, `d_model = 4`)
+
+Suppose Token #1 enters Transformer Block #1 with vector `x`:
+
+**1. Input Tensor Entering Block #1**
+```text
+x = [2.0, -2.0, 2.0, 2.0]     (Shape: [1, 1, 4], ignoring other tokens for clarity)
+```
+↓ Step 1: Split Into Two Paths
+- Skip Path (Dashed Arrow): Keeps an exact copy: `residual = [2.0, -2.0, 2.0, 2.0]`
+- Main Path: Sends `x` into `Pre-Norm: RMSNorm`.
+
+↓ Step 2: Compute `RMSNorm(x)` (with $\gamma = [1, 1, 1, 1]$, $\epsilon \approx 0$)
+```text
+1. Square each element:   [4.0, 4.0, 4.0, 4.0]
+2. Mean of squares:       (4 + 4 + 4 + 4) / 4 = 4.0
+3. Square root (RMS):     sqrt(4.0) = 2.0
+4. Divide x by RMS:       [2.0/2, -2.0/2, 2.0/2, 2.0/2] = [1.0, -1.0, 1.0, 1.0]
+5. Multiply by gamma:     [1.0, -1.0, 1.0, 1.0]
+```
+↓ Step 3: Pass Through Sublayer (e.g., Attention)
+```text
+Suppose Attention outputs a small refinement:
+attn_out = [0.15, 0.30, -0.10, 0.05]
+```
+↓ Step 4: Residual Addition at the `+` Node (`residual + attn_out`)
+```text
+output = [2.0, -2.0, 2.0, 2.0] + [0.15, 0.30, -0.10, 0.05]
+output = [2.15, -1.70, 1.90, 2.05]
+```
+↓ Tensor Leaving the + Node
+```text
+Shape remains unchanged: [batch_size, seq_len, d_model]
+```
+
+---
+
+## 4. Grouped-Query Attention (GQA) & RoPE (Where Tokens Communicate)
+
+Up to this point, every token has been processed completely in isolation—`RMSNorm` normalized each row independently without ever looking at neighboring tokens. **Attention** is the *only* mechanism inside a Transformer block where tokens look at each other, share context, and resolve meaning (e.g., figuring out what `"it"` refers to in a sentence).
+
+### Step 1: Projecting into Queries ($Q$), Keys ($K$), and Values ($V$)
+
+The normalized tensor `x` (shape `[batch_size, seq_len, d_model]`) is multiplied by three separate learnable weight matrices—$W_Q$, $W_K$, and $W_V$—to create three representations for every token:
+
+* **Query ($Q$):** *"What information am I looking for?"*
+* **Key ($K$):** *"What kind of information do I contain?"* (an index/label)
+* **Value ($V$):** *"What actual meaning will I pass forward if someone matches with me?"*
+
+### Step 2: Multi-Head Splitting & Grouped-Query Attention (GQA)
+
+Instead of running one giant attention calculation over all `d_model` dimensions, the model splits `d_model` into multiple smaller parallel **heads** (`head_dim = d_model // n_heads`). Different heads learn different relationships simultaneously (e.g., Head 1 tracks pronouns, Head 2 tracks syntax, Head 3 tracks punctuation).
+
+#### Why 2026 Models Use GQA Instead of 2017 MHA
+In 2017 **Multi-Head Attention (MHA)**, every Query head had its own private Key and Value head. At long contexts (`32K–128K` tokens), storing all those $K$ and $V$ heads in GPU VRAM (**KV Cache**) became the #1 memory bottleneck.
+
+| Variant | How $K$ and $V$ Heads Are Structured | Trade-off |
+| :--- | :--- | :--- |
+| **MHA (2017 Original)** | Every $Q$ head has its own $K$ and $V$ head (`n_kv_heads = n_heads`) | High quality, massive KV Cache VRAM usage. |
+| **MQA (Multi-Query)** | All $Q$ heads share **1** single $K$ and $V$ head (`n_kv_heads = 1`) | Tiny KV Cache, noticeable quality drop. |
+| **GQA (2026 Default)** | **Groups** of $Q$ heads share a $K/V$ head (e.g., 32 $Q$ heads share 8 $K/V$ heads) | Cuts KV Cache **4×–8×** with almost zero quality loss (Llama 3, Qwen2.5/3, Gemma). |
+| **MLA (DeepSeek)** | Compresses $K$ and $V$ into a tiny latent vector before caching | Even smaller KV Cache for ultra-long contexts. |
+
+### Step 3: Positional Information — RoPE (Rotary Positional Embeddings)
+
+Because self-attention processes all tokens in parallel, it has no built-in sense of word order—`"dog bit man"` and `"man bit dog"` look identical without positional info.
+
+* **2017 Way (Absolute Positional Encoding):** Added fixed sine/cosine vectors to token embeddings at the very bottom of the model. Struggled when prompts exceeded training length.
+* **2026 Way (RoPE — Inside Attention):** Instead of adding numbers at the bottom, **RoPE rotates the $Q$ and $K$ vectors** inside every attention layer by an angle proportional to each token's position ($m \cdot \theta$).
+  * Position 1 is rotated by $1\theta$, Position 2 by $2\theta$, Position 10 by $10\theta$.
+  * **Why rotation works:** When Attention takes the dot product $Q \cdot K^T$, the math automatically depends only on the **angle difference $(m - n)\theta$**—directly encoding the **relative distance** between two tokens (e.g., *"3 words apart"*), which scales much better to long context windows.
+  * *(Note: RoPE is applied **only** to $Q$ and $K$, **never** to $V$.)*
+
+### Step 4: Causal Scaled Dot-Product Attention
+
+Once $Q$ and $K$ are rotated with RoPE (and $K, V$ heads are repeated to match the number of $Q$ heads), the core attention formula runs:
+
+$$\text{Attention}(Q, K, V) = \text{softmax}\left(\frac{QK^T}{\sqrt{d_k}} + M\right)V$$
+
+1. **Similarity Scores ($QK^T$):** Every token's Query is dot-producted with every token's Key, producing an attention score grid of shape `[seq_len, seq_len]`.
+2. **Scaling ($\div \sqrt{d_k}$):** Divides by $\sqrt{\text{head\_dim}}$ so large dot products don't push Softmax into extreme `0`s and `1`s where gradients vanish.
+3. **Causal Mask ($+ M$):** Because this is a **Decoder**, a token at position $t$ is **not allowed to cheat by looking at future tokens** ($t+1, t+2, \dots$). All upper-triangle future positions are set to $-\infty$.
+4. **Softmax:** Turns each row into probabilities summing to `1.0` (and every $-\infty$ becomes exactly `0.0`).
+5. **Weighted Sum ($\times V$):** Multiplies the probabilities by $V$ to blend the relevant past tokens' meanings into a new context-aware vector.
+
+### Step 5: Output Projection ($W_O$)
+
+All heads are concatenated back together from `[batch_size, n_heads, seq_len, head_dim]` into `[batch_size, seq_len, d_model]`, then passed through one final linear layer **$W_O$** so the heads can mix what they each learned before exiting into the `+` residual node.
+
+> [!note] Where the `KV Cache (Inference)` Plugs In
+> During the **Inference Decode Loop** (generating 1 token at a time), past tokens' $K$ and $V$ vectors never change because of the causal mask. Instead of recomputing them on every step, the model saves them in **KV Cache** (GPU VRAM) and simply appends the 1 new token's $K$ and $V$ to the cache.
+
+### Full End-to-End Tensor Shape Trace (Toy GQA Example)
+
+Suppose **`batch_size = 1`**, **`seq_len = 4`**, **`d_model = 8`**, **`n_heads = 4`** (Query heads), **`n_kv_heads = 2`** (Key/Value heads), so **`head_dim = 8 / 4 = 2`**.
+
+**1. Normalized Input Entering Attention**
+```text
+x_norm shape: [1, 4, 8]   →  [batch_size, seq_len, d_model]
+```
+↓ Step 1: Linear Projections ($W_Q, W_K, W_V$)
+```text
+Q = W_q(x_norm)  →  [1, 4, 8]   (4 Q heads × 2 head_dim)
+K = W_k(x_norm)  →  [1, 4, 4]   (2 KV heads × 2 head_dim — half the size!)
+V = W_v(x_norm)  →  [1, 4, 4]   (2 KV heads × 2 head_dim — half the size!)
+```
+↓ Step 2: Split Into Heads & Transpose to `[batch, heads, seq_len, head_dim]`
+```text
+Q: [1, 4, 4, 2]
+K: [1, 2, 4, 2]
+V: [1, 2, 4, 2]
+```
+↓ Step 3: Apply RoPE to `Q` and `K` (Shapes Unchanged)
+```text
+Q_rot: [1, 4, 4, 2]
+K_rot: [1, 2, 4, 2]
+V:     [1, 2, 4, 2]   (untouched)
+```
+↓ Step 4: Repeat K/V Heads to Match Q Heads (2 KV heads → 4 heads)
+```text
+K_exp: [1, 4, 4, 2]   (each KV head is shared by 2 Q heads)
+V_exp: [1, 4, 4, 2]
+```
+↓ Step 5: Causal Attention (`softmax((Q @ K^T) / sqrt(2) + mask) @ V`)
+```text
+Scores (Q @ K^T):  [1, 4, 4, 4]   →  4×4 attention grid per head
+After Mask + Softmax: [1, 4, 4, 4]
+Multiply by V_exp:    [1, 4, 4, 2]
+```
+↓ Step 6: Merge Heads & Output Projection ($W_O$)
+```text
+Merge heads:      [1, 4, 8]
+attn_out = W_o(): [1, 4, 8]   →  [batch_size, seq_len, d_model]
+```
+↓ Exits to the + Residual Node
+```txt
+x = residual + attn_out   (Shape stays [1, 4, 8])
+```
 
 
 
