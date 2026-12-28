@@ -339,8 +339,74 @@ attn_out = W_o(): [1, 4, 8]   →  [batch_size, seq_len, d_model]
 x = residual + attn_out   (Shape stays [1, 4, 8])
 ```
 
+---
 
+## 5. SwiGLU Feed-Forward Network (and MoE)
 
+After the tensor exits **Attention** and adds its first residual connection (`x = x + attn_out`), it passes through the second **`Pre-Norm: RMSNorm`** and enters the **Feed-Forward Network (FFN)**—also called the **MLP (Multi-Layer Perceptron)**.
+
+### What the FFN Actually Does
+* **Attention vs. FFN:** Attention is the *communication* step—it mixes information **across different tokens**. The FFN is the *thinking / computation* step—it processes **each token independently** (Token 1 never touches Token 2 here).
+* **Where knowledge lives:** In a dense Transformer, roughly **two-thirds (~67%) of all model parameters** live inside the FFN weight matrices. Researchers often describe Attention as *routing* information and the FFN as *storing factual knowledge and complex patterns*.
+* **Expand $\rightarrow$ Transform $\rightarrow$ Compress:** The FFN temporarily expands each token vector from `d_model` into a much wider hidden dimension (`d_ff`), applies a non-linear activation so the model can learn complex relationships, and then projects it back down to `d_model` so it can be added to the residual stream.
+
+### SwiGLU (2026 Default) vs. Standard MLP + ReLU (2017)
+
+#### 1. The 2017 Original FFN (2 Matrices + `ReLU`)
+The original 2017 Transformer used two linear layers with a simple `ReLU` activation in between, expanding `d_model` by **4×**:
+
+$$\text{FFN}_{2017}(x) = \text{ReLU}(x W_1 + b_1) W_2 + b_2$$
+
+#### 2. The Modern 2026 FFN — `SwiGLU` (3 Matrices + Gating)
+Modern LLMs (Llama 3, Qwen2.5/3, Gemma, Mistral) replaced `ReLU` with **SwiGLU** (*Swish-Gated Linear Unit*). Instead of one upward projection, it splits the input into **two parallel paths**—a **Gate** and a **Value (Up)**—multiplies them element-wise, and projects back down:
+
+$$\text{SwiGLU}(x) = \Big(\text{SiLU}(x W_{\text{gate}}) \odot (x W_{\text{up}})\Big) W_{\text{down}}$$
+
+* **$W_{\text{gate}}$ (`d_model` $\rightarrow$ `d_ff`):** Passes through **SiLU / Swish** ($\text{SiLU}(z) = z \cdot \sigma(z)$), a smooth activation that doesn't suffer from "dead neurons" like `ReLU`. It acts as a learned **dimmer switch (gate)** deciding how much of each feature to let through.
+* **$W_{\text{up}}$ (`d_model` $\rightarrow$ `d_ff`):** Projects the token into the wider hidden space.
+* **Element-wise Multiply ($\odot$):** Applies the gate to the up-projected features.
+* **$W_{\text{down}}$ (`d_ff` $\rightarrow$ `d_model`):** Compresses the result back to `d_model`.
+* **Why `d_ff` is $\approx \frac{8}{3} d_{\text{model}}$ instead of $4 d_{\text{model}}$:** Because SwiGLU uses **3 matrices** instead of 2, keeping `d_ff = 4 × d_model` would increase parameters by 50%. Scaling `d_ff` to $\frac{2}{3} \times 4 d_{\text{model}} = \frac{8}{3} d_{\text{model}}$ (usually rounded to a GPU-friendly multiple of 256) keeps the total parameter count the same while delivering consistently better accuracy.
+
+### Where Mixture-of-Experts (MoE) Fits In
+
+In your architecture diagram, this box is labeled **`SwiGLU Feed-Forward Network (or MoE Router)`**.
+
+Frontier and high-efficiency models (like **DeepSeek-V3/R1**, **Qwen-MoE**, **Mixtral**, and modern flagship models) keep Attention mostly the same, but **replace the single giant dense SwiGLU block with an MoE layer**:
+
+1. **Multiple Smaller Experts:** Instead of 1 huge SwiGLU network, the layer contains $E$ smaller SwiGLU networks (e.g., 8, 64, or 256 experts).
+2. **A Lightweight Router (Gate):** A tiny linear layer looks at each token and picks only the **Top-$k$ experts** (typically top-2 or top-8) best suited for that token.
+3. **Weighted Combination:** Only those $k$ experts run for that token, and their outputs are combined.
+
+> [!note] Why MoE Is Everywhere in 2026
+> MoE decouples **model knowledge** (total parameters) from **inference speed** (active parameters). A model can have **600B total parameters** of stored knowledge, yet only activate **30B parameters per token**—making it as fast and cheap to run as a much smaller dense model. *(For our small from-scratch PyTorch project, we will use a standard dense **SwiGLU** block.)*
+
+### Full End-to-End Tensor Shape Trace (Toy SwiGLU Example)
+
+Continuing with **`batch_size = 1`**, **`seq_len = 4`**, **`d_model = 8`**, and a SwiGLU hidden size **`d_ff = 24`**:
+
+**1. Normalized Input Entering SwiGLU**
+```text
+x_norm shape: [1, 4, 8]    →  [batch_size, seq_len, d_model]
+```
+↓ Step 1: Parallel Gate & Up Projections (`W_gate` and `W_up`)
+```text
+gate = SiLU(W_gate(x_norm))  →  [1, 4, 24]   (expanded to d_ff)
+up   = W_up(x_norm)          →  [1, 4, 24]   (expanded to d_ff)
+```
+↓ Step 2: Element-Wise Gating (`gate * up`)
+```text
+hidden = gate * up           →  [1, 4, 24]
+```
+↓ Step 3: Down Projection (`W_down`)
+```text
+ffn_out = W_down(hidden)     →  [1, 4, 8]    →  back to [batch_size, seq_len, d_model]
+```
+↓ Step 4: Second Residual Addition at the Top `+` Node
+```text
+x = residual + ffn_out       →  [1, 4, 8]
+```
+This completes 1 full Transformer Block. The `[1, 4, 8]` tensor now repeats this exact loop $N$ times (Layer 2, Layer 3, ..., Layer $N$).
 
 
 
