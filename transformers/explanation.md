@@ -408,9 +408,58 @@ x = residual + ffn_out       →  [1, 4, 8]
 ```
 This completes 1 full Transformer Block. The `[1, 4, 8]` tensor now repeats this exact loop $N$ times (Layer 2, Layer 3, ..., Layer $N$).
 
+---
 
+## 6. The Output Head — Final `RMSNorm` → `LM Head` → `Softmax`
 
+After the tensor passes through all $N$ stacked **Transformer Blocks**, it exits the repeated block loop with the exact same shape it started with: **`[batch_size, seq_len, d_model]`**.
 
+The **Output Head** is the final stage of the neural network. Its job is to translate those refined internal `d_model` vectors back into **vocabulary scores (logits)** and **probabilities** over every token the model knows.
+
+### Step 1: Final `RMSNorm`
+* **Why it is here:** Because modern LLMs use **Pre-Norm**, the main residual stream (`x = x + ffn_out`) was never normalized *after* the final `+` addition of Layer $N$.
+* **What it does:** Applies one final `RMSNorm` across `d_model` so the values entering the final linear projection are cleanly scaled and don't blow up the logits.
+* **Shape:** Remains `[batch_size, seq_len, d_model]`.
+
+### Step 2: Linear Layer (`LM Head` — Language Modeling Head)
+* **What it is:** A giant linear projection matrix of shape **`[d_model, vocab_size]`** (with `bias=False`).
+* **What it does:** Multiplies each token's `d_model` vector by this matrix to produce **one raw score (logit) for every single token in the vocabulary**.
+  * High positive logit = the model thinks this token is a strong candidate to come next.
+  * Negative logit = unlikely candidate.
+* **Shape change:** `[batch_size, seq_len, d_model]` $\rightarrow$ **`[batch_size, seq_len, vocab_size]`**.
+* **Weight Tying (Common Optimization):** Notice that the **Embedding Layer** at the bottom has shape `[vocab_size, d_model]`, and the **LM Head** at the top has shape `[d_model, vocab_size]` (the exact transpose). Many small and medium LLMs (e.g., Gemma, Llama 3.2 1B/3B, Qwen2.5-0.5B) **share the exact same weight matrix** between both layers to save hundreds of millions of parameters.
+
+### Step 3: `Softmax` (Logits → Probabilities)
+Raw logits can be any real number (e.g., `-4.2`, `0.1`, `9.8`). **Softmax** converts each token's row of `vocab_size` logits into a clean probability distribution where every value is between `0` and `1`, and the entire row sums to **`1.0`**:
+
+$$\text{Softmax}(z_i) = \frac{e^{z_i}}{\sum_{j=1}^{V} e^{z_j}}$$
+
+> [!note] Training vs. Inference at the Output Head
+> * **During Training:** We keep **all `seq_len` positions** (`[batch_size, seq_len, vocab_size]`) and pass the **raw logits** directly into PyTorch's `F.cross_entropy(logits, targets)`—which applies Softmax internally for numerical stability. Every position learns to predict the next token in parallel.
+> * **During Inference:** We **only care about the very last token's row** (`logits[:, -1, :]`, shape `[batch_size, vocab_size]`), because that is the position predicting the next unseen token.
+
+### Full End-to-End Tensor Shape Trace (Toy Output Head)
+
+Continuing with **`batch_size = 1`**, **`seq_len = 4`** (`"The cat sat down"`), **`d_model = 8`**, and a toy **`vocab_size = 50`**:
+
+**1. Tensor Exiting Transformer Block #N**
+```text
+x shape: [1, 4, 8]   →  [batch_size, seq_len, d_model]
+```
+↓ Step 1: Final `RMSNorm(x)`
+```text
+x_norm shape: [1, 4, 8]
+```
+↓ Step 2: Linear Projection (`LM Head: 8 → 50`)
+```text
+logits shape: [1, 4, 50]   →  [batch_size, seq_len, vocab_size]
+```
+↓ Step 3: Slice Last Token (Inference Only) & Apply `Softmax`
+```text
+last_logits = logits[:, -1, :]   →  [1, 50]  (e.g., [..., 8.2, ..., 6.1, ..., -2.4])
+probs = softmax(last_logits)     →  [1, 50]  (e.g., [..., 0.72, ..., 0.18, ..., 0.0001])
+                                    (All 50 probabilities sum to 1.0)
+```
 
 
 
